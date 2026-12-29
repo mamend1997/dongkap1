@@ -8134,14 +8134,15 @@ export default function App() {
   async function submitManualAttendance() {
     if (manualAttendanceBusy) return;
     if (manualAttendanceTarget === 'employee') {
-      const employee = staffRecords.find((staff) => staff.id === manualParticipantId);
-      if (!employee?.qr_code.trim()) {
-        setError(employee ? 'QR/Barcode pegawai belum diisi.' : 'Pilih pegawai terlebih dahulu.');
+      const scanEmployee = [...staffRecords, ...scannableEmployees]
+        .find((employee) => String(employee.id) === manualParticipantId);
+      if (!scanEmployee?.qr_code.trim()) {
+        setError(scanEmployee ? 'QR/Barcode pegawai belum diisi.' : 'Pilih pegawai terlebih dahulu.');
         return;
       }
       setManualAttendanceBusy(true);
       try {
-        const saved = await handleScan(employee.qr_code, 'MANUAL_INPUT');
+        const saved = await handleScan(scanEmployee.qr_code, 'MANUAL_INPUT');
         if (saved) {
           setManualAttendanceOpen(false);
           setManualClassroomId('');
@@ -8155,7 +8156,8 @@ export default function App() {
       return;
     }
     const participant = participants.find((item) =>
-      String(item.id) === manualParticipantId && item.classroom_id === manualClassroomId,
+      String(item.id) === manualParticipantId &&
+      String(item.classroom_id) === String(manualClassroomId),
     );
     if (!participant) {
       setError('Pilih kelas dan nama peserta terlebih dahulu.');
@@ -11789,10 +11791,18 @@ export default function App() {
             <SearchableDropdown
               value={manualParticipantId}
               options={manualAttendanceTarget === 'employee'
-                ? staffRecords
-                  .map((staff) => ({ value: String(staff.id), label: formatDisplayName(staff.name) }))
+                ? [...new Map(
+                  [...staffRecords, ...scannableEmployees].map((employee) => [
+                    String(employee.id),
+                    employee,
+                  ]),
+                ).values()]
+                  .map((employee) => ({
+                    value: String(employee.id),
+                    label: formatDisplayName('name' in employee ? employee.name : employee.full_name),
+                  }))
                 : participants
-                  .filter((participant) => participant.classroom_id === manualClassroomId)
+                  .filter((participant) => String(participant.classroom_id) === String(manualClassroomId))
                   .map((participant) => ({ value: String(participant.id), label: formatDisplayName(participant.full_name) }))}
               placeholder={manualAttendanceTarget === 'employee' ? 'Pilih pegawai' : 'Pilih peserta didik'}
               searchPlaceholder="Ketik nama untuk mencari"
