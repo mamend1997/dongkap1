@@ -239,6 +239,45 @@ function splitArguments(args) {
   return pieces;
 }
 
+// MySQL accepts `SUM(a = b)`; PostgreSQL needs a numeric argument, so the caller
+// rewrites such predicates into CASE expressions. Detect a comparison at nesting depth 0.
+function hasTopLevelComparison(text) {
+  let depth = 0;
+  let quote = null;
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+    if (quote) {
+      if (character === quote) {
+        if (text[index + 1] === quote) index += 1;
+        else quote = null;
+      }
+      continue;
+    }
+    if (character === "'" || character === '"') quote = character;
+    else if (character === '(') depth += 1;
+    else if (character === ')') depth -= 1;
+    else if (depth === 0 && '=<>!'.includes(character)) return true;
+  }
+  return false;
+}
+
+// PostgreSQL treats `character`/`char` without a length as `character(1)`, so a MySQL
+// `CAST(value AS CHAR)` silently truncates the value to its first character.
+function qualifyConflictTargetColumns(assignment, table) {
+  if (!table) return assignment;
+  const match = assignment.match(/^(\s*)([A-Za-z_][A-Za-z0-9_]*)(\s*=\s*)([\s\S]+)$/);
+  if (!match) return assignment;
+  const [, indent, column, operator, expression] = match;
+  const pattern = new RegExp(`(?<![\\w.])${column}(?![\\w])`, 'g');
+  const qualified = expression
+    .split(/((?:'(?:[^']|'')*')|(?:"(?:[^"]|"")*"))/)
+    .map((segment, index) => index % 2 === 1
+      ? segment
+      : segment.replace(pattern, `${table}.${column}`))
+    .join('');
+  return `${indent}${column}${operator}${qualified}`;
+}
+
 export function translateMysqlSqlToPostgres(sql) {
   if (/^\s*SELECT\s+GET_LOCK\(\?,\s*0\)\s+AS\s+acquired\s*;?\s*$/i.test(sql)) {
     return 'SELECT pg_try_advisory_lock(hashtext($1)) AS acquired';
@@ -252,8 +291,16 @@ export function translateMysqlSqlToPostgres(sql) {
 
   let translated = sql
     .replace(/`([A-Za-z_][A-Za-z0-9_]*)`/g, '"$1"')
+    .replace(/\bAS\s+CHAR\b(?!\s*\()/ig, 'AS TEXT')
     .replace(/\bUTC_TIMESTAMP\(\)/ig, "(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')")
     .replace(/\bINSERT\s+IGNORE\s+INTO\b/ig, 'INSERT INTO');
+
+  // MySQL writes bare `INTERVAL 1 DAY`, which PostgreSQL rejects outside the
+  // UTC_TIMESTAMP() form already handled by the interval rules below.
+  translated = translated.replace(
+    /(\(CURRENT_TIMESTAMP AT TIME ZONE 'UTC'\))\s*([+-])\s*INTERVAL\s+(\?|\d+)\s+(SECOND|MINUTE|HOUR|DAY|WEEK|MONTH|YEAR)\b/ig,
+    '($1 $2 ($3 * INTERVAL \'1 $4\'))',
+  );
 
   translated = rewriteFunctionCalls(translated, 'DATE_ADD', (args) => {
     const match = args.match(/^([\s\S]+?),\s*INTERVAL\s+(\?|\d+)\s+(SECOND|MINUTE|HOUR|DAY|WEEK|MONTH|YEAR)$/i);
@@ -289,6 +336,21 @@ export function translateMysqlSqlToPostgres(sql) {
     const condition = /^\?$/.test(pieces[0]) ? `${pieces[0]} <> 0` : pieces[0];
     return `(CASE WHEN ${condition} THEN ${pieces[1]} ELSE ${pieces[2]} END)`;
   });
+  // MySQL lets SUM()/AVG() aggregate a boolean expression; PostgreSQL requires a numeric
+  // argument, so wrap the predicate in a CASE expression.
+  translated = rewriteFunctionCalls(translated, 'SUM', (args) =>
+    /^\s*(?:CASE|DISTINCT)\b/i.test(args) || !hasTopLevelComparison(args)
+      ? `SUM(${args})`
+      : `SUM(CASE WHEN ${args} THEN 1 ELSE 0 END)`);
+  translated = rewriteFunctionCalls(translated, 'JSON_EXTRACT', (args) => {
+    const pieces = splitArguments(args);
+    const path = pieces.length === 2 ? pieces[1].match(/^'([^']*)'$/)?.[1] : null;
+    const segments = path && /^\$(\.[A-Za-z0-9_]+)+$/.test(path)
+      ? path.slice(2).split('.')
+      : null;
+    if (!segments) throw new Error('Unsupported JSON_EXTRACT expression in PostgreSQL mode.');
+    return `(${pieces[0]}::jsonb #>> '{${segments.join(',')}}')`;
+  });
 
   const duplicateKey = translated.match(/\bON\s+DUPLICATE\s+KEY\s+UPDATE\b([\s\S]*)$/i);
   if (duplicateKey) {
@@ -299,7 +361,10 @@ export function translateMysqlSqlToPostgres(sql) {
     }
     const update = duplicateKey[1]
       .replace(/\bVALUES\s*\(\s*`?([A-Za-z_][A-Za-z0-9_]*)`?\s*\)/ig, 'EXCLUDED.$1');
-    translated = `${translated.slice(0, duplicateKey.index)}ON CONFLICT (${conflictColumns.join(', ')}) DO UPDATE SET${update}`;
+    const qualifiedUpdate = splitArguments(update)
+      .map((assignment) => qualifyConflictTargetColumns(assignment, table))
+      .join(', ');
+    translated = `${translated.slice(0, duplicateKey.index)}ON CONFLICT (${conflictColumns.join(', ')}) DO UPDATE SET ${qualifiedUpdate}`;
   }
 
   if (/^\s*INSERT\s+IGNORE\s+INTO\b/i.test(sql) &&

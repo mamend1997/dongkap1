@@ -1798,7 +1798,12 @@ router.get('/users', requireSchoolUser, requirePermission('school.users.view'), 
       WHERE u.sekolah_id = ?${scope.sql} ORDER BY u.id`,
     [req.schoolUser.sekolah_id, ...scope.params],
   );
-  res.json({ users: rows });
+  res.json({
+    users: rows.map((row) => ({
+      ...row,
+      classroom_id: row.classroom_id == null ? null : String(row.classroom_id),
+    })),
+  });
 }));
 
 router.get('/users/:id/profile-photo', requireSchoolUser,
@@ -2340,7 +2345,10 @@ router.patch('/users/:id', requireSchoolUser, requirePermission('school.users.ed
         WHERE u.sekolah_id = ? AND u.id = ?`,
       [req.schoolUser.sekolah_id, userId],
     );
-    return savedUser;
+    return {
+      ...savedUser,
+      classroom_id: savedUser?.classroom_id == null ? null : String(savedUser.classroom_id),
+    };
   };
   const user = Object.hasOwn(body, 'qr_code')
     ? await inTransaction(async (connection) => {
@@ -2694,7 +2702,13 @@ router.get('/classrooms', requireSchoolUser,
       WHERE c.sekolah_id = ?${scope.sql} ORDER BY u.name, c.name`,
     [req.schoolUser.sekolah_id, ...scope.params],
   );
-  res.json({ classrooms: rows });
+  res.json({
+    classrooms: rows.map((row) => ({
+      ...row,
+      id: String(row.id),
+      unit_id: String(row.unit_id),
+    })),
+  });
 }));
 
 router.post('/classrooms', requireSchoolUser, requirePermission('participants.edit'), asyncRoute(async (req, res) => {
@@ -2811,7 +2825,11 @@ router.get('/participants', requireSchoolUser,
     res.json({
       participants: rows.map((row) => {
         const participantCode = String(row.participant_code ?? '').trim();
-        return { ...row, nisn: /^\d+$/.test(participantCode) ? participantCode : '' };
+        return {
+          ...row,
+          classroom_id: String(row.classroom_id),
+          nisn: /^\d+$/.test(participantCode) ? participantCode : '',
+        };
       }),
     });
     return;
@@ -2830,6 +2848,7 @@ router.get('/participants', requireSchoolUser,
       const participantCode = String(row.participant_code ?? '').trim();
       return {
         ...row,
+        classroom_id: String(row.classroom_id),
         nisn: /^\d+$/.test(participantCode) ? participantCode : '',
       };
     }),

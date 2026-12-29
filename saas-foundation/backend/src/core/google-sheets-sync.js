@@ -64,8 +64,25 @@ export async function sendAttendanceToGoogleSheets({
       [schoolId, ...ids, schoolId, ...ids],
     );
   } else {
-    const scheduleUpdate = connection.dialect === 'sqlite'
-    ? `UPDATE attendance_logs AS a
+    // Only MySQL supports the multi-table UPDATE ... JOIN form; SQLite and PostgreSQL
+    // both need the correlated-subquery form.
+    const mysqlDialect = !connection.dialect || connection.dialect === 'mysql';
+    const scheduleUpdate = mysqlDialect
+    ? `UPDATE attendance_logs a
+         LEFT JOIN operational_settings s ON s.sekolah_id = a.sekolah_id
+         LEFT JOIN weekly_operational_schedules w
+           ON w.sekolah_id = a.sekolah_id
+          AND w.weekday = DAYOFWEEK(a.attendance_date) - 1
+         LEFT JOIN participant_operational_overrides o
+           ON o.sekolah_id = a.sekolah_id AND o.participant_id = a.participant_id
+          AND o.weekday = DAYOFWEEK(a.attendance_date) - 1
+          SET a.scheduled_check_out = COALESCE(
+            o.check_out_start, w.check_out_start, s.check_out_start)
+        WHERE a.sekolah_id = ? AND a.id_unik IN (${placeholders})
+          AND a.event_type IN ('check_out', 'permission_check_out')
+          AND a.scheduled_check_out IS NULL
+          AND COALESCE(o.check_out_start, w.check_out_start, s.check_out_start) IS NOT NULL`
+    : `UPDATE attendance_logs AS a
          SET scheduled_check_out = (
            SELECT COALESCE(o.check_out_start, w.check_out_start, s.check_out_start)
              FROM operational_settings s
@@ -87,21 +104,7 @@ export async function sendAttendanceToGoogleSheets({
                 LEFT JOIN participant_operational_overrides o
                   ON o.sekolah_id = a.sekolah_id AND o.participant_id = a.participant_id
                  AND o.weekday = DAYOFWEEK(a.attendance_date) - 1
-               WHERE s.sekolah_id = a.sekolah_id) IS NOT NULL`
-    : `UPDATE attendance_logs a
-         LEFT JOIN operational_settings s ON s.sekolah_id = a.sekolah_id
-         LEFT JOIN weekly_operational_schedules w
-           ON w.sekolah_id = a.sekolah_id
-          AND w.weekday = DAYOFWEEK(a.attendance_date) - 1
-         LEFT JOIN participant_operational_overrides o
-           ON o.sekolah_id = a.sekolah_id AND o.participant_id = a.participant_id
-          AND o.weekday = DAYOFWEEK(a.attendance_date) - 1
-          SET a.scheduled_check_out = COALESCE(
-            o.check_out_start, w.check_out_start, s.check_out_start)
-        WHERE a.sekolah_id = ? AND a.id_unik IN (${placeholders})
-          AND a.event_type IN ('check_out', 'permission_check_out')
-          AND a.scheduled_check_out IS NULL
-          AND COALESCE(o.check_out_start, w.check_out_start, s.check_out_start) IS NOT NULL`;
+               WHERE s.sekolah_id = a.sekolah_id) IS NOT NULL`;
     await connection.execute(scheduleUpdate, [schoolId, ...ids]);
     [rows] = await connection.execute(
       `SELECT a.id_unik, a.participant_id,

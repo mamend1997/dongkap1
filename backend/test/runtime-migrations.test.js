@@ -93,6 +93,55 @@ test('PostgreSQL SQL translation handles date helpers and conflict clauses', () 
   );
 });
 
+test('PostgreSQL SQL translation keeps full text for CAST AS CHAR', () => {
+  assert.equal(
+    translateMysqlSqlToPostgres(
+      'SELECT p.id FROM participants p JOIN school_academic_year_roster r ON CAST(p.id AS CHAR) = r.person_id',
+    ),
+    'SELECT p.id FROM participants p JOIN school_academic_year_roster r ON CAST(p.id AS TEXT) = r.person_id',
+  );
+  assert.equal(
+    translateMysqlSqlToPostgres('SELECT CAST(id AS CHAR(36)) AS id FROM users'),
+    'SELECT CAST(id AS CHAR(36)) AS id FROM users',
+  );
+});
+
+test('PostgreSQL SQL translation rewrites boolean aggregates and bare intervals', () => {
+  assert.equal(
+    translateMysqlSqlToPostgres(
+      "SELECT SUM(status = 'pending') AS pending, COUNT(*) AS total FROM participant_late_notifications",
+    ),
+    'SELECT SUM(CASE WHEN status = \'pending\' THEN 1 ELSE 0 END) AS pending, COUNT(*) AS total FROM participant_late_notifications',
+  );
+  assert.equal(
+    translateMysqlSqlToPostgres('SELECT SUM(amount) AS total FROM subscription_payment_orders'),
+    'SELECT SUM(amount) AS total FROM subscription_payment_orders',
+  );
+  assert.equal(
+    translateMysqlSqlToPostgres(
+      'DELETE FROM school_registration_challenges WHERE created_at < UTC_TIMESTAMP() - INTERVAL 1 DAY',
+    ),
+    "DELETE FROM school_registration_challenges WHERE created_at < ((CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - (1 * INTERVAL '1 DAY'))",
+  );
+});
+
+test('PostgreSQL SQL translation converts JSON_EXTRACT and qualifies conflict updates', () => {
+  assert.equal(
+    translateMysqlSqlToPostgres(
+      `SELECT id FROM school_trash WHERE REPLACE(CAST(JSON_EXTRACT(snapshot_json, '$.row.classroom_id') AS CHAR), '"', '') = ? LIMIT 1`,
+    ),
+    `SELECT id FROM school_trash WHERE REPLACE(CAST((snapshot_json::jsonb #>> '{row,classroom_id}') AS TEXT), '"', '') = $1 LIMIT 1`,
+  );
+  assert.equal(
+    translateMysqlSqlToPostgres(
+      `INSERT INTO school_google_sheets_sync_state (sekolah_id) VALUES (?)
+       ON DUPLICATE KEY UPDATE last_synced_id = IF(?, 0, last_synced_id), last_error = IF(?, NULL, last_error)`,
+    ),
+    `INSERT INTO school_google_sheets_sync_state (sekolah_id) VALUES ($1)
+       ON CONFLICT (sekolah_id) DO UPDATE SET last_synced_id = (CASE WHEN $2 <> 0 THEN 0 ELSE school_google_sheets_sync_state.last_synced_id END), last_error = (CASE WHEN $3 <> 0 THEN NULL ELSE school_google_sheets_sync_state.last_error END)`,
+  );
+});
+
 test('PostgreSQL schema translation converts SQLite-only types and seed inserts', () => {
   const statements = translateSqliteSchemaToPostgres(`
     PRAGMA foreign_keys = ON;
