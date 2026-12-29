@@ -2476,6 +2476,18 @@ export default function App() {
           }
           return;
         }
+        if (reason instanceof ApiError && (reason.status === 401 || reason.status === 403)) {
+          localStorage.removeItem(SESSION_KEY);
+          sessionStorage.removeItem(SESSION_KEY);
+          setSession(null);
+          setParticipants([]);
+          setStaffRecords([]);
+          setScannableEmployees([]);
+          setPage('dashboard');
+          setError('');
+          setOfflineMode(false);
+          return;
+        }
         setError(reason instanceof Error ? reason.message : 'Sesi sekolah gagal diperbarui.');
       }
     };
