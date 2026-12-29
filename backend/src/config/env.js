@@ -7,8 +7,12 @@ const required = (name) => {
 };
 
 const driver = process.env.DB_DRIVER ?? 'sqlite';
-if (!['sqlite', 'mysql'].includes(driver)) {
-  throw new Error('DB_DRIVER must be either "sqlite" or "mysql"');
+if (!['sqlite', 'mysql', 'postgres'].includes(driver)) {
+  throw new Error('DB_DRIVER must be "sqlite", "mysql", or "postgres"');
+}
+const databaseUrl = process.env.DATABASE_URL?.trim() ?? '';
+if (driver === 'postgres' && !databaseUrl) {
+  throw new Error('DATABASE_URL is required when DB_DRIVER=postgres');
 }
 
 const jwtSecret = required('JWT_SECRET');
@@ -41,6 +45,8 @@ export const config = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   dbDriver: driver,
   sqlitePath: process.env.SQLITE_PATH ?? './data/absensi.sqlite',
+  databaseUrl,
+  postgresSchema: process.env.POSTGRES_SCHEMA?.trim() ?? 'public',
   mysql: {
     host: process.env.MYSQL_HOST ?? '127.0.0.1',
     port: Number(process.env.MYSQL_PORT ?? 3306),

@@ -304,7 +304,7 @@ router.post('/backup/restore', asyncHandler(async (request, response) => {
           return value;
         });
         const ignorePrefix = tableName === 'activity_logs'
-          ? db.dialect === 'mysql' ? 'INSERT IGNORE' : 'INSERT OR IGNORE'
+          ? db.dialect === 'sqlite' ? 'INSERT OR IGNORE' : 'INSERT IGNORE'
           : 'INSERT';
         await transaction.query(
           `${ignorePrefix} INTO ${tableName} (${columns.join(', ')}) VALUES (${placeholders})`,

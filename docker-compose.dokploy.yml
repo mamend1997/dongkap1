@@ -1,0 +1,96 @@
+services:
+  migration-shell:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.migration
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the private Dokploy PostgreSQL URL}
+    volumes:
+      - sqlite-migration-data:/migration
+    networks:
+      - dokploy-network
+    restart: unless-stopped
+
+  main-backend:
+    profiles: [applications]
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.main-backend
+    environment:
+      DB_DRIVER: postgres
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the private Dokploy PostgreSQL URL}
+      POSTGRES_SCHEMA: absensi_main
+      JWT_SECRET: ${MAIN_JWT_SECRET:-replace-this-with-a-random-secret-before-starting}
+      WEB_ORIGIN: ${MAIN_WEB_ORIGIN:-http://localhost:5173}
+      APP_TIMEZONE: Asia/Jakarta
+      PORT: 3000
+      NODE_ENV: production
+    expose:
+      - "3000"
+    networks:
+      - default
+      - dokploy-network
+    restart: unless-stopped
+
+  saas-backend:
+    profiles: [applications]
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.saas-backend
+    environment:
+      DB_DRIVER: postgres
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the private Dokploy PostgreSQL URL}
+      POSTGRES_SCHEMA: absensi_saas
+      JWT_SECRET: ${SAAS_JWT_SECRET:-replace-with-a-random-secret-before-starting}
+      TRUST_PROXY: "1"
+      CORS_ORIGINS: ${SAAS_CORS_ORIGINS:-http://localhost:5174,http://localhost:5173}
+      PUBLIC_WEB_URL: ${SAAS_SCHOOL_WEB_URL:-}
+      PORT: 4100
+      HOST: 0.0.0.0
+      NODE_ENV: production
+    expose:
+      - "4100"
+    networks:
+      - default
+      - dokploy-network
+    restart: unless-stopped
+
+  main-web:
+    profiles: [applications]
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.main-web
+    depends_on:
+      - main-backend
+    expose:
+      - "80"
+    restart: unless-stopped
+
+  saas-school:
+    profiles: [applications]
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.saas-school
+    depends_on:
+      - saas-backend
+    expose:
+      - "80"
+    restart: unless-stopped
+
+  saas-admin:
+    profiles: [applications]
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.saas-admin
+    depends_on:
+      - saas-backend
+    expose:
+      - "80"
+    restart: unless-stopped
+
+volumes:
+  sqlite-migration-data:
+
+networks:
+  dokploy-network:
+    external: true

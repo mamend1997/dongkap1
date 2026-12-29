@@ -59,7 +59,7 @@ export async function enqueueAttendanceNotifications({
   if (!recipients.length) return;
 
   const notification = notificationFor({ participant, record, computed, settings });
-  const insertPrefix = db.dialect === 'mysql' ? 'INSERT IGNORE' : 'INSERT OR IGNORE';
+  const insertPrefix = db.dialect === 'sqlite' ? 'INSERT OR IGNORE' : 'INSERT IGNORE';
   for (const recipientPhone of recipients) {
     await transaction.query(
       `${insertPrefix} INTO attendance_notifications

@@ -79,7 +79,7 @@ const DocumentSaver = registerPlugin<{
 }>('DocumentSaver');
 const API_BASE = (
   import.meta.env.VITE_API_BASE_URL ||
-  (Capacitor.isNativePlatform() || import.meta.env.PROD ? DEFAULT_API_BASE : '/api')
+  (Capacitor.isNativePlatform() ? DEFAULT_API_BASE : '/api')
 ).replace(/\/$/, '');
 const DEFAULT_WHATSAPP_GATEWAY_URL = 'https://gateway-production-a1168195.up.railway.app/api/send-message';
 const SESSION_KEY = 'saas_school_session';

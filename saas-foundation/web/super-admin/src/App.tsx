@@ -5,11 +5,7 @@ import SearchableDropdown from '../../school-portal/src/components/SearchableDro
 
 const TOKEN_KEY = 'saas_super_admin_token';
 const SESSION_EXPIRED_EVENT = 'super-admin-session-expired';
-const DEFAULT_API_BASE = 'https://saas-backend-production-82a0b10c.up.railway.app/api';
-const API_BASE = (
-  import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.PROD ? DEFAULT_API_BASE : '/api')
-).replace(/\/$/, '');
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
 type SubscriptionStatus = 'trial' | 'aktif' | 'suspend' | 'lifetime';
 
 interface School {

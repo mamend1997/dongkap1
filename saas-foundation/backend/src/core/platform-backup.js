@@ -83,7 +83,7 @@ function localClock(date = new Date()) {
 
 async function snapshotDatabase() {
   return inTransaction(async (connection) => {
-    const tables = connection.dialect === 'sqlite'
+    const tables = connection.dialect === 'sqlite' || connection.dialect === 'postgres'
       ? (await connection.listTables()).filter(({ table_name: name }) => name !== 'platform_backup_settings')
       : (await connection.execute(
         `SELECT TABLE_NAME AS table_name FROM information_schema.tables

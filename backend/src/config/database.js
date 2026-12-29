@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import mysql from 'mysql2/promise';
+import { createPostgresDatabase } from './postgres-db.js';
 import { config } from './env.js';
 
 const isReadQuery = (sql) => /^\s*(SELECT|WITH|PRAGMA)\b/i.test(sql);
@@ -166,4 +167,8 @@ function createMysqlDatabase() {
 }
 
 export const db =
-  config.dbDriver === 'mysql' ? createMysqlDatabase() : createSqliteDatabase();
+  config.dbDriver === 'mysql'
+    ? createMysqlDatabase()
+    : config.dbDriver === 'postgres'
+      ? createPostgresDatabase()
+      : createSqliteDatabase();

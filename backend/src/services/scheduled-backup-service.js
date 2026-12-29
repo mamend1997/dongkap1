@@ -92,7 +92,7 @@ async function claimDailyRun() {
         WHERE id = 1 AND (last_run_date IS NULL OR last_run_date <> ?)`,
       [clock.date, clock.date],
     );
-    if (db.dialect === 'mysql' && result.affectedRows !== 1) return null;
+    if (db.dialect !== 'sqlite' && result.affectedRows !== 1) return null;
     if (db.dialect === 'sqlite' && result.changes !== 1) return null;
     return { ...settings, date: clock.date };
   });

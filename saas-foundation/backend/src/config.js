@@ -14,8 +14,12 @@ try {
 }
 
 const dbDriver = process.env.DB_DRIVER ?? 'mysql';
-if (!['mysql', 'sqlite'].includes(dbDriver)) {
-  throw new Error('DB_DRIVER harus bernilai "mysql" atau "sqlite".');
+if (!['mysql', 'sqlite', 'postgres'].includes(dbDriver)) {
+  throw new Error('DB_DRIVER harus bernilai "mysql", "sqlite", atau "postgres".');
+}
+const databaseUrl = process.env.DATABASE_URL?.trim() ?? '';
+if (dbDriver === 'postgres' && !databaseUrl) {
+  throw new Error('DATABASE_URL wajib diisi saat DB_DRIVER=postgres.');
 }
 
 export const config = Object.freeze({
@@ -30,6 +34,9 @@ export const config = Object.freeze({
   backupTimezone,
   dbDriver,
   sqlitePath: process.env.SQLITE_PATH?.trim() || './data/absensi_saas.sqlite',
+  databaseUrl,
+  postgresSchema: process.env.POSTGRES_SCHEMA?.trim() || 'absensi_saas',
+  postgresConnectionLimit: Number(process.env.POSTGRES_CONNECTION_LIMIT ?? 10),
   xenditSecretKey: process.env.XENDIT_SECRET_KEY?.trim() ?? '',
   xenditCallbackToken: process.env.XENDIT_CALLBACK_TOKEN?.trim() ?? '',
   duitkuMerchantCode: process.env.DUITKU_MERCHANT_CODE?.trim() ?? '',

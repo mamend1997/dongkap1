@@ -56,6 +56,8 @@ dengan domain murni di `mobile/scanner_core`.
 
 - MySQL/MariaDB: jalankan `backend/database/schema.sql`.
 - SQLite lokal: jalankan `backend/database/schema.sqlite.sql`.
+- PostgreSQL: pilih `DB_DRIVER=postgres`; startup menyiapkan skema dari
+  `backend/database/schema.sqlite.sql` pada schema PostgreSQL yang dikonfigurasi.
 - Kedua skema membuat tabel akun, unit/kelas, peserta, PIN menu Admin, pengaturan
   scanner, dan log absensi, serta seed pengaturan operasional dan peserta contoh.
 - Akun admin tidak diberi password default di SQL. Buat akun awal menggunakan
@@ -114,8 +116,9 @@ Copy-Item .env.example .env
 
 Ganti `JWT_SECRET` di `.env` dengan secret acak minimal 32 karakter. SQLite
 digunakan secara default dan membuat file lokal pada `SQLITE_PATH`. Untuk MySQL,
-ubah `DB_DRIVER=mysql`, isi koneksi MySQL, dan buat database `absensi` beserta
-user yang memiliki hak DDL/DML sebelum inisialisasi. Berikutnya:
+ubah `DB_DRIVER=mysql` dan isi koneksi MySQL. Untuk PostgreSQL, isi
+`DB_DRIVER=postgres`, `DATABASE_URL`, dan schema terpisah pada `POSTGRES_SCHEMA`.
+Database role memerlukan hak membuat schema, tabel, dan index. Berikutnya:
 
 ```powershell
 npm.cmd run db:init
@@ -126,6 +129,17 @@ npm.cmd start
 Perintah pembuatan akun meminta password secara interaktif; buat akun operator
 dengan `--role=operator --classroom-id=<ID kelas>`. Tidak ada password default
 atau akun admin seed. `npm.cmd test` menjalankan tes API dengan SQLite sementara.
+
+Migrasikan semua tabel dan baris dari file SQLite ke schema PostgreSQL yang
+masih kosong dengan perintah eksplisit berikut:
+
+```powershell
+npm.cmd run db:migrate-sqlite-to-postgres -- --input .\data\preview.sqlite
+```
+
+Atur `DATABASE_URL` dan `POSTGRES_SCHEMA` terlebih dahulu. Migrator menolak
+schema tujuan yang sudah berisi tabel, menyalin seluruh tabel secara transaksional,
+memverifikasi jumlah baris, dan tidak menghapus atau mengubah file SQLite sumber.
 
 ### Konversi dump MySQL ke SQLite
 
@@ -143,8 +157,8 @@ mengalihkan aplikasi.
 
 ### Backend SaaS dengan SQLite
 
-Backend `saas-foundation/backend` kini dapat memakai SQLite melalui
-`DB_DRIVER=sqlite`; skema SaaS tanpa data ada di
+Backend `saas-foundation/backend` dapat memakai SQLite melalui
+`DB_DRIVER=sqlite` dan PostgreSQL melalui `DB_DRIVER=postgres`; skema SaaS tanpa data ada di
 `saas-foundation/backend/database/schema.sqlite.sql`. Untuk pengembangan lokal, gunakan
 `SQLITE_PATH=./data/absensi_saas.sqlite`. Backend SaaS membutuhkan Node.js
 22.13 atau lebih baru. File SQLite hasil konversi memuat data produksi dan
@@ -153,7 +167,50 @@ Perubahan skema SaaS berikutnya juga harus dicatat pada
 `saas-foundation/backend/database/schema.sqlite.sql`; startup akan gagal jelas jika
 kolom wajib belum tersedia.
 
-Untuk Railway, siapkan persistent volume (misalnya mount `/data`), lalu atur
+Untuk Dokploy, isi `DATABASE_URL` dengan koneksi internal PostgreSQL dan
+gunakan `POSTGRES_SCHEMA=absensi_saas`. Bila aplikasi utama juga memakai service
+PostgreSQL yang sama, tetapkan `POSTGRES_SCHEMA=absensi_main` pada backend utama
+agar tabel kedua lini tidak bercampur.
+
+Migrasikan file SaaS dengan:
+
+```powershell
+cd saas-foundation\backend
+npm.cmd run migrate:sqlite-to-postgres -- --input .\data\absensi_saas.sqlite
+```
+
+Migrator hanya bekerja pada schema kosong, menyalin semua tabel/baris, memeriksa
+jumlah baris, dan menjaga file SQLite sumber tetap utuh. Untuk Railway, siapkan
+
+### Deployment Dokploy
+
+Gunakan project Dokploy baru dan file Compose `docker-compose.dokploy.yml`.
+Compose memakai network bersama `dokploy-network` untuk mengakses PostgreSQL
+privat. Service PostgreSQL tetap hanya tersedia melalui koneksi internal; set
+`DATABASE_URL` di environment Compose menggunakan URL internal service tersebut.
+Pada deploy pertama hanya `migration-shell` yang berjalan, sedangkan empat
+service aplikasi ada di profile `applications` dan belum diekspos.
+
+Unggah salinan dua file SQLite ke volume `sqlite-migration-data` pada direktori
+`/migration` melalui Docker File Explorer Dokploy, lalu jalankan dari terminal
+container `migration-shell`:
+
+```sh
+node /app/backend/scripts/migrate-sqlite-to-postgres.js --input /migration/preview.sqlite
+node /app/saas-foundation/backend/scripts/migrate-sqlite-to-postgres.js --input /migration/absensi_saas.sqlite
+```
+
+Pastikan output kedua perintah merangkum seluruh tabel dan jumlah baris sebelum
+menyalakan aplikasi. Sebelum mengaktifkan `applications`, isi secret
+`MAIN_JWT_SECRET` dan `SAAS_JWT_SECRET` dengan nilai acak minimal 32 karakter,
+lalu set `MAIN_WEB_ORIGIN`, `SAAS_SCHOOL_WEB_URL`, dan `SAAS_CORS_ORIGINS`
+sesuai domain HTTPS. Setelah itu atur `COMPOSE_PROFILES=applications` pada
+environment Compose dan deploy ulang. Tambahkan domain ke service `main-web`,
+`saas-school`, dan `saas-admin` dengan target port `80`.
+Kedua backend memakai schema terpisah (`absensi_main` dan `absensi_saas`) pada
+service PostgreSQL yang sama. File SQLite dan kredensial tidak masuk ke image
+atau repository. Untuk Railway, siapkan
+persistent volume (misalnya mount `/data`), lalu atur
 `DB_DRIVER=sqlite` dan `SQLITE_PATH=/data/absensi_saas.sqlite` pada service SaaS.
 Gunakan satu replica saja karena SQLite tidak cocok untuk beberapa instance
 yang menulis ke file yang sama. Sebelum cutover, ekspor ulang MySQL terbaru,

@@ -1,5 +1,5 @@
 export async function ensureRuntimeMigrations(pool) {
-  if (pool.dialect === 'sqlite') {
+  if (pool.dialect === 'sqlite' || pool.dialect === 'postgres') {
     await pool.initializeSchema();
     const tables = await pool.listTables();
     if (!tables.length) throw new Error('Skema SQLite tidak berhasil diinisialisasi.');

@@ -58,7 +58,7 @@ const SCHOOL_RESTORE_ORDER = [
   'attendance_exceptions',
   'activity_logs',
 ];
-const BINARY_TYPES = new Set(['binary', 'varbinary', 'tinyblob', 'blob', 'mediumblob', 'longblob', 'bit']);
+const BINARY_TYPES = new Set(['binary', 'varbinary', 'tinyblob', 'blob', 'mediumblob', 'longblob', 'bit', 'bytea']);
 
 function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -111,7 +111,7 @@ function verifySignature(payload) {
 }
 
 async function getSchema(connection, scope) {
-  if (connection.dialect === 'sqlite') {
+  if (connection.dialect === 'sqlite' || connection.dialect === 'postgres') {
     const columns = [];
     for (const { table_name: tableName } of await connection.listTables()) {
       if (scope === 'platform' && EXCLUDED_PLATFORM_TABLES.has(tableName)) continue;
@@ -237,9 +237,11 @@ function validateRows(payloadTables, schema, scope, schoolId) {
 
 async function restorePlatform(connection, schema, rowsByTable) {
   const names = [...schema.keys()];
-  await connection.execute('SET FOREIGN_KEY_CHECKS = 0');
+  const postgres = connection.dialect === 'postgres';
+  if (!postgres) await connection.execute('SET FOREIGN_KEY_CHECKS = 0');
   try {
     await connection.beginTransaction();
+    if (postgres) await connection.execute('SET CONSTRAINTS ALL DEFERRED');
     for (const tableName of names) await connection.query(`DELETE FROM \`${tableName}\``);
     for (const [tableName, columns] of schema) {
       const names = columns.map((column) => column.column_name);
@@ -252,7 +254,7 @@ async function restorePlatform(connection, schema, rowsByTable) {
     await connection.rollback();
     throw error;
   } finally {
-    await connection.execute('SET FOREIGN_KEY_CHECKS = 1');
+    if (!postgres) await connection.execute('SET FOREIGN_KEY_CHECKS = 1');
   }
 }
 
@@ -338,9 +340,11 @@ async function sanitizeSchoolReferences(connection, schoolId, schema, rowsByTabl
 }
 
 async function restoreSchool(connection, schoolId, schema, rowsByTable) {
-  await connection.execute('SET FOREIGN_KEY_CHECKS = 0');
+  const postgres = connection.dialect === 'postgres';
+  if (!postgres) await connection.execute('SET FOREIGN_KEY_CHECKS = 0');
   try {
     await connection.beginTransaction();
+    if (postgres) await connection.execute('SET CONSTRAINTS ALL DEFERRED');
     await preserveSchoolClassrooms(connection, schoolId, schema, rowsByTable);
     await sanitizeSchoolReferences(connection, schoolId, schema, rowsByTable);
     const [existingSchools] = await connection.execute('SELECT id FROM schools WHERE id = ?', [schoolId]);
@@ -361,7 +365,7 @@ async function restoreSchool(connection, schoolId, schema, rowsByTable) {
     await connection.rollback();
     throw error;
   } finally {
-    await connection.execute('SET FOREIGN_KEY_CHECKS = 1');
+    if (!postgres) await connection.execute('SET FOREIGN_KEY_CHECKS = 1');
   }
 }
 
