@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
 const SCHOOL_PORTAL_URL = import.meta.env.VITE_SCHOOL_PORTAL_URL ||
-  'https://saas-school-portal-production.up.railway.app';
+  '/sekolah/';
 
 export default function LoginView() {
   useEffect(() => {
