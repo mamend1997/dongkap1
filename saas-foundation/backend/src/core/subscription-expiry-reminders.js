@@ -54,8 +54,8 @@ async function queueDueReminders() {
       WHERE s.is_active = TRUE
         AND ((s.subscription_status = 'trial' AND s.trial_ends_at IS NOT NULL)
           OR (s.subscription_status = 'aktif' AND s.subscription_expires_at IS NOT NULL))
-        AND ${expiry} >= UTC_TIMESTAMP() + INTERVAL 72 HOUR
-        AND ${expiry} < UTC_TIMESTAMP() + INTERVAL 96 HOUR`,
+        AND ${expiry} >= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 72 HOUR)
+        AND ${expiry} < DATE_ADD(UTC_TIMESTAMP(), INTERVAL 96 HOUR)`,
   );
 }
 
