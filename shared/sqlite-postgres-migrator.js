@@ -68,7 +68,11 @@ export async function migrateSqliteToPostgres({ inputPath, pool, schemaName }) {
     await client.query('BEGIN');
     transactionStarted = true;
 
-    for (const table of tables) {
+    const orderedNames = migrationOrder(source, tables.map(({ name }) => name));
+    const tablesByName = new Map(tables.map((table) => [table.name, table]));
+    for (const tableName of orderedNames) {
+      const table = tablesByName.get(tableName);
+      if (!table) throw new Error(`Missing SQLite schema for table ${tableName}.`);
       for (const statement of translateSqliteSchemaToPostgres(table.sql)) {
         await client.query(statement);
       }
@@ -85,7 +89,6 @@ export async function migrateSqliteToPostgres({ inputPath, pool, schemaName }) {
       }
     }
 
-    const orderedNames = migrationOrder(source, tables.map(({ name }) => name));
     const rowCounts = [];
     for (const tableName of orderedNames) {
       const table = quoteIdentifier(tableName);
