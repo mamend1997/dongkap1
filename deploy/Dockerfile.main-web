@@ -4,6 +4,8 @@ WORKDIR /app
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
+RUN mkdir -p /saas-foundation/web/school-portal/src/components \
+    && ln -s /app/node_modules /saas-foundation/web/school-portal/node_modules
 COPY saas-foundation/web/school-portal/src/components/ClockTimePicker.tsx /saas-foundation/web/school-portal/src/components/ClockTimePicker.tsx
 COPY saas-foundation/web/school-portal/src/components/ClockTimePicker.css /saas-foundation/web/school-portal/src/components/ClockTimePicker.css
 
