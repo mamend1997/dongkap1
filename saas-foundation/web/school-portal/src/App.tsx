@@ -69,7 +69,7 @@ import {
 } from './core/offline-sync.js';
 import { formatDisplayName } from './core/presentation';
 
-const DEFAULT_API_BASE = 'https://saas-backend-production-82a0b10c.up.railway.app/api';
+const DEFAULT_API_BASE = 'https://dongkap.smkpgricikoneng.sch.id/saas-api/api';
 const DocumentSaver = registerPlugin<{
   saveFile(options: {
     filename: string;
