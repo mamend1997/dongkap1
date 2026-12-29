@@ -203,10 +203,18 @@ node /app/saas-foundation/backend/scripts/migrate-sqlite-to-postgres.js --input 
 Pastikan output kedua perintah merangkum seluruh tabel dan jumlah baris sebelum
 menyalakan aplikasi. Sebelum mengaktifkan `applications`, isi secret
 `MAIN_JWT_SECRET` dan `SAAS_JWT_SECRET` dengan nilai acak minimal 32 karakter,
-lalu set `MAIN_WEB_ORIGIN`, `SAAS_SCHOOL_WEB_URL`, dan `SAAS_CORS_ORIGINS`
-sesuai domain HTTPS. Setelah itu atur `COMPOSE_PROFILES=applications` pada
-environment Compose dan deploy ulang. Tambahkan domain ke service `main-web`,
-`saas-school`, dan `saas-admin` dengan target port `80`.
+lalu set `MAIN_WEB_ORIGIN`, `SAAS_SCHOOL_WEB_URL`, `SAAS_CORS_ORIGINS`, dan
+`SAAS_PUBLIC_API_URL` sesuai domain/path HTTPS. Untuk `dongkap.web.id`, gunakan
+`MAIN_WEB_ORIGIN=https://dongkap.web.id`,
+`SAAS_SCHOOL_WEB_URL=https://dongkap.web.id/sekolah`,
+`SAAS_CORS_ORIGINS=https://dongkap.web.id`, dan
+`SAAS_PUBLIC_API_URL=https://dongkap.web.id`. Setelah itu atur
+`COMPOSE_PROFILES=applications` pada environment Compose dan deploy ulang.
+Tambahkan domain `dongkap.web.id` ke service `main-web` pada root path,
+`/sekolah` ke `saas-school`, dan `/admin` ke `saas-admin`, masing-masing target
+port `80`. Frontend SaaS menggunakan `/saas-api/api` agar panggilan API tidak
+bertabrakan dengan API aplikasi utama; Nginx `main-web` meneruskan prefix itu ke
+SaaS backend dan merutekan callback pembayaran `/api/payments/` ke SaaS backend.
 Kedua backend memakai schema terpisah (`absensi_main` dan `absensi_saas`) pada
 service PostgreSQL yang sama. File SQLite dan kredensial tidak masuk ke image
 atau repository. Untuk Railway, siapkan
