@@ -168,9 +168,10 @@ Perubahan skema SaaS berikutnya juga harus dicatat pada
 kolom wajib belum tersedia.
 
 Untuk Dokploy, isi `DATABASE_URL` dengan koneksi internal PostgreSQL dan
-gunakan `POSTGRES_SCHEMA=absensi_saas`. Bila aplikasi utama juga memakai service
-PostgreSQL yang sama, tetapkan `POSTGRES_SCHEMA=absensi_main` pada backend utama
-agar tabel kedua lini tidak bercampur.
+gunakan `POSTGRES_SCHEMA=absensi_saas_railway`. Bila aplikasi utama juga memakai
+service PostgreSQL yang sama, tetapkan `POSTGRES_SCHEMA=absensi_main_railway`
+pada backend utama agar tabel kedua lini tidak bercampur. Schema `absensi_saas`
+dan `absensi_main` yang lama tetap dipertahankan sebagai salinan rollback.
 
 Migrasikan file SaaS dengan:
 
@@ -215,9 +216,11 @@ Tambahkan domain `dongkap.web.id` ke service `main-web` pada root path,
 port `80`. Frontend SaaS menggunakan `/saas-api/api` agar panggilan API tidak
 bertabrakan dengan API aplikasi utama; Nginx `main-web` meneruskan prefix itu ke
 SaaS backend dan merutekan callback pembayaran `/api/payments/` ke SaaS backend.
-Kedua backend memakai schema terpisah (`absensi_main` dan `absensi_saas`) pada
-service PostgreSQL yang sama. File SQLite dan kredensial tidak masuk ke image
-atau repository. Untuk Railway, siapkan
+Kedua backend memakai schema terpisah (`absensi_main_railway` dan
+`absensi_saas_railway`) pada service PostgreSQL yang sama. Schema lama
+`absensi_main` dan `absensi_saas` tidak ditimpa, sehingga tersedia untuk
+rollback. File SQLite dan kredensial tidak masuk ke image atau repository.
+Untuk Railway, siapkan
 persistent volume (misalnya mount `/data`), lalu atur
 `DB_DRIVER=sqlite` dan `SQLITE_PATH=/data/absensi_saas.sqlite` pada service SaaS.
 Gunakan satu replica saja karena SQLite tidak cocok untuk beberapa instance
