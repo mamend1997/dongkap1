@@ -15,6 +15,10 @@ test('creates referenced tables before dependent tables', async () => {
       id INTEGER PRIMARY KEY,
       parent_id INTEGER REFERENCES z_parent(id)
     );
+    CREATE TABLE m_text_id_records (
+      id TEXT NOT NULL,
+      PRIMARY KEY (id)
+    );
     CREATE TABLE z_parent (id INTEGER PRIMARY KEY);
   `);
   source.close();
@@ -41,10 +45,18 @@ test('creates referenced tables before dependent tables', async () => {
       schemaName: 'migration_test',
     });
     const createStatements = statements.filter((sql) => /^CREATE TABLE/i.test(sql));
+    const parentIndex = createStatements.findIndex((sql) => /CREATE TABLE z_parent/.test(sql));
+    const childIndex = createStatements.findIndex((sql) => /CREATE TABLE a_child/.test(sql));
+    const sequenceStatements = statements.filter((sql) => /^SELECT setval\(/i.test(sql));
 
-    assert.match(createStatements[0], /CREATE TABLE z_parent/);
-    assert.match(createStatements[1], /CREATE TABLE a_child/);
+    assert.ok(parentIndex >= 0);
+    assert.ok(parentIndex < childIndex);
+    assert.deepEqual(
+      sequenceStatements.map((sql) => sql.match(/FROM "([^"]+)"/)[1]).sort(),
+      ['a_child', 'z_parent'],
+    );
     assert.deepEqual(rowCounts, [
+      { table: 'm_text_id_records', rows: 0 },
       { table: 'z_parent', rows: 0 },
       { table: 'a_child', rows: 0 },
     ]);
