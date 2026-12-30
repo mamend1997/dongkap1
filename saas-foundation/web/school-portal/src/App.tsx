@@ -4605,7 +4605,7 @@ export default function App() {
       const allScans = await db.getAll('queue');
       const attendanceIdentityKey = `${personType ?? 'participant'}:${participantKey}`;
       if (scanInFlightParticipantRef.current.has(attendanceIdentityKey)) {
-        throw new Error(`Scan ${employee ? 'pegawai' : 'peserta'} ini sedang diproses.`);
+        return false;
       }
       scanInFlightParticipantRef.current.add(attendanceIdentityKey);
       lockedParticipantId = attendanceIdentityKey;
